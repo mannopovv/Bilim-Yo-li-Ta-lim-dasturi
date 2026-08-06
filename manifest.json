@@ -1,0 +1,25 @@
+{
+    "name": "Bilim Yo'li — Ta'lim dasturi",
+    "short_name": "Bilim Yo'li",
+    "description": "DTM'ga tayyorgarlik: video darslar, testlar, flashcardlar va shaxsiy statistika bitta joyda.",
+    "start_url": "./index.html",
+    "scope": "./",
+    "display": "standalone",
+    "background_color": "#0F1B2D",
+    "theme_color": "#0F1B2D",
+    "lang": "uz",
+    "icons": [
+        {
+            "src": "icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any maskable"
+        },
+        {
+            "src": "icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any maskable"
+        }
+    ]
+}
