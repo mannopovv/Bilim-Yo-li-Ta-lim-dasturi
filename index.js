@@ -399,6 +399,16 @@ function renderSearchResults(query) {
     let matches = searchIndex.filter(it => !q || it.label.toLowerCase().includes(q) || it.type.toLowerCase().includes(q));
     if (searchSubjectFilter !== 'hammasi') matches = matches.filter(it => it.subject === searchSubjectFilter);
     if (searchDifficultyFilter !== 'hammasi') matches = matches.filter(it => it.difficulty === searchDifficultyFilter);
+    // forum threads are dynamic (added/edited at runtime), so search them live instead of via the static index
+    if (!filtersActive && q && Array.isArray(state.forum)) {
+        const forumMatches = state.forum
+            .filter(t => t.question.toLowerCase().includes(q) || (t.tag || '').toLowerCase().includes(q))
+            .map(t => ({
+                type: t.tag || 'Forum', label: t.question, sub: 'Forum savoli',
+                action: () => { switchTab('koproq'); showMorePanel('forum'); }
+            }));
+        matches = matches.concat(forumMatches);
+    }
     matches = matches.slice(0, 20);
     if (matches.length === 0) {
         searchResults.innerHTML = `<p class="text-sm px-2 py-3" style="color:var(--text-45);">Hech narsa topilmadi.</p>`;
@@ -808,22 +818,100 @@ function videoProgressBlock(subjIdx, topicIdx) {
       </div>
       <button class="video-progress-btn text-xs font-semibold px-3 py-1.5 rounded-full"
         style="background-color:rgba(193,90,46,0.15); color:#C15A2E; border:1px solid rgba(193,90,46,0.3);">
-        ${pct === 0 ? "▶️ Videoni boshlash" : pct >= 100 ? "✓ Tomosha qilingan" : "▶️ Davom ettirish"}
+        ${pct === 0 ? "▶️ Videoni tomosha qilish" : pct >= 100 ? "✓ Tomosha qilingan — qayta ko'rish" : "▶️ Davom ettirish"}
       </button>
     `;
     const btn = wrap.querySelector('.video-progress-btn');
-    btn.addEventListener('click', () => {
-        if ((state.videoProgress[key] || 0) >= 100) return;
-        let newPct = Math.min(100, (state.videoProgress[key] || 0) + 25 + Math.floor(Math.random() * 15));
-        state.videoProgress[key] = newPct;
-        ls.set('by_video_progress', state.videoProgress);
-        wrap.querySelector('.video-pct').textContent = newPct + '%';
-        wrap.querySelector('.video-fill').style.width = newPct + '%';
-        btn.textContent = newPct >= 100 ? '✓ Tomosha qilingan' : '▶️ Davom ettirish';
-        if (newPct >= 100) { showToast('Video dars tugatildi!', '🎬'); markMissionDone('video'); }
-    });
+    btn.addEventListener('click', () => openVideoModal(subjIdx, topicIdx, wrap));
     return wrap;
 }
+
+/* ============================================================
+   HAQIQIY VIDEO PLEER — YouTube IFrame API bilan
+   ============================================================ */
+let ytPlayer = null;
+let ytApiReady = false;
+let ytPollInterval = null;
+window.onYouTubeIframeAPIReady = function () { ytApiReady = true; };
+// Namunaviy ochiq (Khan Academy) video — real backend ulanganda har mavzu uchun
+// o'z video ID sini shu joyga qo'yish mumkin.
+const DEMO_VIDEO_ID = 'IWigvJcCAJ0';
+function openVideoModal(subjIdx, topicIdx, progressWrapEl) {
+    const overlay = document.getElementById('video-modal-overlay');
+    const subj = subjects[subjIdx];
+    const topic = subj.topics[topicIdx];
+    document.getElementById('video-modal-subject').textContent = subj.name;
+    document.getElementById('video-modal-title').textContent = topic;
+    overlay.classList.remove('hidden');
+
+    const key = subjIdx + ':' + topicIdx;
+    const finish = () => {
+        state.videoProgress[key] = 100;
+        ls.set('by_video_progress', state.videoProgress);
+        if (progressWrapEl) {
+            progressWrapEl.querySelector('.video-pct').textContent = '100%';
+            progressWrapEl.querySelector('.video-fill').style.width = '100%';
+            progressWrapEl.querySelector('.video-progress-btn').textContent = "✓ Tomosha qilingan — qayta ko'rish";
+        }
+        showToast('Video dars tugatildi!', '🎬');
+        markMissionDone('video');
+    };
+    const updateProgressFromPlayer = () => {
+        if (!ytPlayer || typeof ytPlayer.getDuration !== 'function') return;
+        const dur = ytPlayer.getDuration();
+        const cur = ytPlayer.getCurrentTime();
+        if (!dur) return;
+        const pct = Math.min(100, Math.round((cur / dur) * 100));
+        if (pct > (state.videoProgress[key] || 0)) {
+            state.videoProgress[key] = pct;
+            ls.set('by_video_progress', state.videoProgress);
+            if (progressWrapEl) {
+                progressWrapEl.querySelector('.video-pct').textContent = pct + '%';
+                progressWrapEl.querySelector('.video-fill').style.width = pct + '%';
+            }
+        }
+    };
+
+    function createOrLoadPlayer() {
+        if (ytPlayer && typeof ytPlayer.loadVideoById === 'function') {
+            ytPlayer.loadVideoById(DEMO_VIDEO_ID);
+            return;
+        }
+        ytPlayer = new YT.Player('video-player-el', {
+            videoId: DEMO_VIDEO_ID,
+            playerVars: { rel: 0, modestbranding: 1 },
+            events: {
+                onStateChange: (e) => {
+                    if (e.data === YT.PlayerState.PLAYING) {
+                        clearInterval(ytPollInterval);
+                        ytPollInterval = setInterval(updateProgressFromPlayer, 3000);
+                    } else {
+                        clearInterval(ytPollInterval);
+                    }
+                    if (e.data === YT.PlayerState.ENDED) finish();
+                }
+            }
+        });
+    }
+
+    if (ytApiReady && window.YT && window.YT.Player) {
+        createOrLoadPlayer();
+    } else {
+        // API script still loading — retry shortly
+        const waitId = setInterval(() => {
+            if (window.YT && window.YT.Player) {
+                clearInterval(waitId);
+                ytApiReady = true;
+                createOrLoadPlayer();
+            }
+        }, 300);
+    }
+}
+document.getElementById('video-modal-close').addEventListener('click', () => {
+    document.getElementById('video-modal-overlay').classList.add('hidden');
+    clearInterval(ytPollInterval);
+    if (ytPlayer && typeof ytPlayer.pauseVideo === 'function') ytPlayer.pauseVideo();
+});
 
 /* ============================================================
    TEST TAB — quiz with mistake log, DTM-style timer, results
@@ -1317,6 +1405,23 @@ function renderFlashcard() {
     fcBoxIndicator.style.backgroundColor = boxLabels[box].color + '26';
 
     fcKnowButtons.classList.toggle('hidden', !state.flashcardFlipped);
+    renderLeitnerBoxes(idx);
+}
+function renderLeitnerBoxes(activeIdx) {
+    const wrap = document.getElementById('fc-leitner-boxes');
+    if (!wrap) return;
+    const boxNames = ['Yangi', "O'rganilmoqda", 'Yaxshi', 'Mukammal'];
+    const counts = [0, 0, 0, 0];
+    flashcards.forEach((_, i) => { counts[state.fcBoxes[i] || 0] += 1; });
+    wrap.innerHTML = boxNames.map((name, bi) => {
+        const isActive = (state.fcBoxes[activeIdx] || 0) === bi;
+        const color = boxLabels[bi].color;
+        return `
+            <div class="rounded-xl p-2.5 text-center transition-all" style="background-color:${isActive ? color + '20' : 'var(--bg-card-alt)'}; border:1px solid ${isActive ? color + '60' : 'var(--border-subtle)'};">
+                <p class="text-lg font-bold" style="font-family:'JetBrains Mono',monospace; color:${color};">${counts[bi]}</p>
+                <p class="text-[10px] mt-0.5" style="color:var(--text-45);">${name}</p>
+            </div>`;
+    }).join('');
 }
 fcEl.addEventListener('click', () => {
     state.flashcardFlipped = !state.flashcardFlipped;
@@ -1387,12 +1492,17 @@ function renderBadges() {
     ls.set('by_points', state.points);
     ls.set('by_streak', state.streak);
     ls.set('by_badges', [...state.badgesUnlocked]);
+    const prevUnlocked = new Set(state.badgesUnlocked);
     badgesEl.innerHTML = '';
+    let newlyUnlocked = [];
     badgeDefs.forEach(b => {
         const unlocked = b.check();
-        if (unlocked) state.badgesUnlocked.add(b.id);
+        if (unlocked) {
+            if (!prevUnlocked.has(b.id)) newlyUnlocked.push(b);
+            state.badgesUnlocked.add(b.id);
+        }
         const card = document.createElement('div');
-        card.className = 'rounded-xl p-4 text-center';
+        card.className = 'rounded-xl p-4 text-center relative';
         card.style.backgroundColor = unlocked ? 'rgba(42,168,158,0.12)' : 'var(--bg-card)';
         card.style.border = unlocked ? '1px solid rgba(42,168,158,0.4)' : '1px solid var(--border-subtle)';
         card.style.opacity = unlocked ? '1' : '0.4';
@@ -1400,11 +1510,158 @@ function renderBadges() {
       <p class="text-3xl mb-2">${b.icon}</p>
       <p style="color:var(--text-primary); font-weight:600; font-size:13px;">${b.name}</p>
       <p style="color:var(--text-50); font-size:11px;" class="mt-1">${b.desc}</p>
+      ${unlocked ? `<button class="badge-share-btn text-[11px] font-semibold mt-2.5 px-2.5 py-1 rounded-full" style="background-color:rgba(42,168,158,0.18); color:#2AA89E; border:1px solid rgba(42,168,158,0.35);">📤 Ulashish</button>` : ''}
     `;
+        if (unlocked) {
+            card.querySelector('.badge-share-btn').addEventListener('click', (e) => { e.stopPropagation(); shareBadgeCard(b); });
+        }
         badgesEl.appendChild(card);
     });
+    if (newlyUnlocked.length > 0 && prevUnlocked.size > 0) {
+        // avoid firing confetti for badges already unlocked on first load
+        launchConfetti();
+        showToast(`Yangi nishon: ${newlyUnlocked[0].icon} ${newlyUnlocked[0].name}!`, '🎉');
+    }
+    ls.set('by_badges', [...state.badgesUnlocked]);
 }
 renderBadges();
+
+/* ============================================================
+   YUTUQ KARTASINI RASM QILIB ULASHISH — canvas -> PNG
+   ============================================================ */
+function shareBadgeCard(badge) {
+    const W = 800, H = 800;
+    const canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    // background
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#0F1B2D');
+    bg.addColorStop(1, '#16243B');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // decorative rainbow strip
+    const stripColors = ['#2C6FA6', '#2AA89E', '#C15A2E'];
+    stripColors.forEach((c, i) => {
+        ctx.fillStyle = c;
+        ctx.fillRect(0, H - 24 + i * 8, W, 8);
+    });
+
+    // card panel
+    ctx.fillStyle = 'rgba(242,230,201,0.05)';
+    roundRectPath(ctx, 60, 90, W - 120, H - 260, 32);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(42,168,158,0.4)';
+    ctx.lineWidth = 2;
+    roundRectPath(ctx, 60, 90, W - 120, H - 260, 32);
+    ctx.stroke();
+
+    // badge icon
+    ctx.font = '150px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(badge.icon, W / 2, 320);
+
+    // badge name
+    ctx.fillStyle = '#F2E6C9';
+    ctx.font = '600 42px Georgia, serif';
+    ctx.fillText(badge.name, W / 2, 420);
+
+    // description
+    ctx.fillStyle = 'rgba(242,230,201,0.7)';
+    ctx.font = '22px sans-serif';
+    wrapCanvasText(ctx, badge.desc, W / 2, 465, W - 220, 30);
+
+    // student name + app label
+    ctx.fillStyle = '#2AA89E';
+    ctx.font = '600 24px monospace';
+    ctx.fillText((state.name || "O'quvchi") + " — Bilim Yo'li", W / 2, H - 60);
+
+    canvas.toBlob(async (blob) => {
+        const file = new File([blob], `yutuq-${badge.id}.png`, { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            try {
+                await navigator.share({ files: [file], title: badge.name, text: `Men "${badge.name}" nishonini qo'lga kiritdim! 🎉` });
+                return;
+            } catch (e) { /* user cancelled or unsupported — fall back to download */ }
+        }
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = `yutuq-${badge.id}.png`;
+        document.body.appendChild(a); a.click(); a.remove();
+        URL.revokeObjectURL(url);
+        showToast('Yutuq kartasi yuklab olindi', '📤');
+    }, 'image/png');
+}
+function roundRectPath(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+}
+function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight) {
+    const words = text.split(' ');
+    let line = '', curY = y;
+    words.forEach(w => {
+        const test = line + w + ' ';
+        if (ctx.measureText(test).width > maxWidth && line) {
+            ctx.fillText(line, x, curY);
+            line = w + ' ';
+            curY += lineHeight;
+        } else line = test;
+    });
+    ctx.fillText(line, x, curY);
+}
+
+/* ============================================================
+   CONFETTI — celebration burst on badge unlock / big wins
+   ============================================================ */
+function launchConfetti() {
+    const canvas = document.getElementById('confetti-canvas');
+    if (!canvas) return;
+    canvas.classList.remove('hidden');
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    const ctx = canvas.getContext('2d');
+    const colors = ['#C15A2E', '#2AA89E', '#2C6FA6', '#F2E6C9', '#F2A15C'];
+    const pieces = Array.from({ length: 120 }, () => ({
+        x: Math.random() * canvas.width,
+        y: -20 - Math.random() * canvas.height * 0.3,
+        w: 6 + Math.random() * 6,
+        h: 8 + Math.random() * 8,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        rot: Math.random() * Math.PI,
+        vRot: (Math.random() - 0.5) * 0.3,
+        vy: 2 + Math.random() * 3,
+        vx: (Math.random() - 0.5) * 2,
+    }));
+    let frame = 0;
+    const maxFrames = 130;
+    function tick() {
+        frame++;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        pieces.forEach(p => {
+            p.x += p.vx; p.y += p.vy; p.rot += p.vRot;
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rot);
+            ctx.fillStyle = p.color;
+            ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+            ctx.restore();
+        });
+        if (frame < maxFrames) {
+            requestAnimationFrame(tick);
+        } else {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            canvas.classList.add('hidden');
+        }
+    }
+    requestAnimationFrame(tick);
+}
 
 /* ============================================================
    KABINET TAB — parent / teacher toggle
@@ -1568,6 +1825,9 @@ function showMorePanel(name) {
     if (name === 'tahlil') renderWeakAreas();
     if (name === 'maqsad') renderGoal();
     if (name === 'forum') renderForum();
+    if (name === 'insho') { /* static panel, no pre-render needed */ }
+    if (name === 'sertifikat') renderCertificateList();
+    if (name === 'guruh') renderGroupLeaderboard();
 }
 document.querySelectorAll('.more-pill').forEach(b => {
     b.addEventListener('click', () => showMorePanel(b.dataset.more));
@@ -2004,20 +2264,43 @@ const notifStatus = document.getElementById('notif-status');
 function updateNotifStatus() {
     if (!('Notification' in window)) { notifStatus.textContent = "Brauzeringiz bildirishnomani qo'llab-quvvatlamaydi."; return; }
     const perm = Notification.permission;
-    notifStatus.textContent = perm === 'granted' ? '✅ Yoqilgan' : perm === 'denied' ? '⛔ Rad etilgan — brauzer sozlamalaridan yoqing' : 'Hali yoqilmagan';
+    notifStatus.textContent = perm === 'granted' ? '✅ Yoqilgan — kunlik eslatmalar faol' : perm === 'denied' ? '⛔ Rad etilgan — brauzer sozlamalaridan yoqing' : 'Hali yoqilmagan';
+}
+function fireNotification(title, body) {
+    try {
+        if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+            navigator.serviceWorker.ready.then(reg => reg.showNotification(title, { body, icon: 'icon-192.png' })).catch(() => new Notification(title, { body }));
+        } else {
+            new Notification(title, { body });
+        }
+    } catch (e) { /* ignore — permission may have changed */ }
+}
+// Local daily-reminder check: runs once per app load and every 30 min while the
+// tab stays open. NOTE: this is a local, in-browser reminder — not a true server
+// push notification, since that would require a push server + subscription.
+function checkDailyReminder() {
+    if (Notification.permission !== 'granted') return;
+    const today = new Date().toISOString().slice(0, 10);
+    const lastNotified = ls.get('by_last_notif_date', '');
+    const hour = new Date().getHours();
+    if (!state.markedToday && hour >= 18 && lastNotified !== today) {
+        fireNotification("Bilim Yo'li — eslatma", "Bugun hali mavzu belgilamadingiz — olovingizni o'chirmang, hoziroq kirib davom eting! 🔥");
+        ls.set('by_last_notif_date', today);
+    }
 }
 document.getElementById('notif-enable-btn').addEventListener('click', async () => {
     if (!('Notification' in window)) { showToast("Brauzeringiz bildirishnomani qo'llab-quvvatlamaydi", '⚠️'); return; }
     const perm = await Notification.requestPermission();
     updateNotifStatus();
     if (perm === 'granted') {
-        showToast('Eslatmalar yoqildi!', '🔔');
-        setTimeout(() => {
-            try { new Notification('Bilim Yo\'li', { body: "Bugun hali mavzu belgilamadingiz — kelib davom eting!" }); } catch (e) { /* ignore */ }
-        }, 4000);
+        showToast('Eslatmalar yoqildi! (lokal, brauzer darajasida)', '🔔');
+        setTimeout(() => fireNotification('Bilim Yo\'li', "Ajoyib! Endi kunlik eslatmalar shu qurilmada ko'rinadi."), 3000);
+        checkDailyReminder();
     }
 });
 updateNotifStatus();
+checkDailyReminder();
+setInterval(checkDailyReminder, 30 * 60 * 1000);
 
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
@@ -2657,6 +2940,184 @@ if (forumPostBtn) forumPostBtn.addEventListener('click', () => {
 });
 
 /* ============================================================
+   HAFTALIK "KUN QAHRAMONI" — most active learner this week
+   ============================================================ */
+function renderWeekHero() {
+    const nameEl = document.getElementById('week-hero-name');
+    const subEl = document.getElementById('week-hero-sub');
+    if (!nameEl) return;
+    const all = [...leaderboardFriends, { name: state.name || 'Siz', points: state.points }];
+    all.sort((a, b) => b.points - a.points);
+    const top = all[0];
+    nameEl.textContent = top.name === (state.name || 'Siz') ? `${top.name} — bu sizsiz! 🎉` : top.name;
+    subEl.textContent = `${top.points} ball bilan bu hafta yetakchi. Uni quvib yetish uchun testlar yeching va streak'ni saqlang!`;
+}
+renderWeekHero();
+
+/* ============================================================
+   INSHO / MATN TEKSHIRUVI — rule-based writing feedback
+   (NOT real AI grammar checking — heuristic only, clearly labeled in UI)
+   ============================================================ */
+function analyzeEssay(text) {
+    const trimmed = text.trim();
+    const words = trimmed.length ? trimmed.split(/\s+/) : [];
+    const sentences = trimmed.split(/[.!?]+/).map(s => s.trim()).filter(Boolean);
+    const wordCount = words.length;
+    const sentCount = sentences.length || 1;
+    const avgSentenceLen = Math.round((wordCount / sentCount) * 10) / 10;
+
+    const freq = {};
+    words.forEach(w => {
+        const clean = w.toLowerCase().replace(/[.,!?;:()"']/g, '');
+        if (clean.length < 4) return;
+        freq[clean] = (freq[clean] || 0) + 1;
+    });
+    const repeated = Object.entries(freq).filter(([, c]) => c >= 4).sort((a, b) => b[1] - a[1]).slice(0, 5);
+
+    const longSentences = sentences.filter(s => s.split(/\s+/).length > 28).length;
+    const veryShortSentences = sentences.filter(s => s.split(/\s+/).length < 4 && s.length > 0).length;
+
+    const notes = [];
+    if (wordCount < 60) notes.push({ type: 'warn', text: "Matn juda qisqa — DTM insholari odatda kamida 150-200 so'zdan iborat bo'ladi." });
+    else if (wordCount < 150) notes.push({ type: 'info', text: "Matn hajmi o'rtacha — fikrlaringizni yanada kengaytirsangiz bo'ladi." });
+    else notes.push({ type: 'good', text: "Matn hajmi yetarli darajada." });
+
+    if (avgSentenceLen > 22) notes.push({ type: 'warn', text: `O'rtacha gap uzunligi ${avgSentenceLen} so'z — juda uzun gaplar o'qishni qiyinlashtiradi, ularni ikkiga bo'lib yozib ko'ring.` });
+    else notes.push({ type: 'good', text: `O'rtacha gap uzunligi (${avgSentenceLen} so'z) o'qish uchun qulay.` });
+
+    if (longSentences > 0) notes.push({ type: 'warn', text: `${longSentences} ta gap 28 so'zdan uzun — ularni qisqartirish tavsiya etiladi.` });
+    if (veryShortSentences > 2) notes.push({ type: 'info', text: `${veryShortSentences} ta juda qisqa gap bor — bu ba'zan uslub uchun yaxshi, lekin ko'p bo'lsa matn "uzuq-yuluq" ko'rinishi mumkin.` });
+
+    if (repeated.length > 0) notes.push({ type: 'warn', text: `Ko'p takrorlanayotgan so'zlar: ${repeated.map(([w, c]) => `"${w}" (${c}x)`).join(', ')} — sinonimlardan foydalanib ko'ring.` });
+    else notes.push({ type: 'good', text: "So'z takrorlanishi sezilarli emas." });
+
+    const hasConclusionWord = /(xulosa|shunday qilib|demak|umuman olganda)/i.test(trimmed);
+    if (sentCount >= 4 && !hasConclusionWord) notes.push({ type: 'info', text: "Matningizda aniq xulosa jumlasi sezilmadi — \"xulosa qilib aytganda...\" kabi ibora bilan yakunlab ko'ring." });
+
+    return { wordCount, sentCount, avgSentenceLen, notes };
+}
+const inshoCheckBtn = document.getElementById('insho-check-btn');
+if (inshoCheckBtn) inshoCheckBtn.addEventListener('click', () => {
+    const text = document.getElementById('insho-text-input').value;
+    const resultEl = document.getElementById('insho-result');
+    if (!text.trim()) { showToast("Avval matn yozing", '⚠️'); return; }
+    const r = analyzeEssay(text);
+    const iconFor = { good: '✅', warn: '⚠️', info: 'ℹ️' };
+    const colorFor = { good: '#2AA89E', warn: '#C15A2E', info: '#2C6FA6' };
+    resultEl.innerHTML = `
+        <div class="grid grid-cols-3 gap-2 mb-2">
+            <div class="rounded-lg p-3 text-center" style="background-color:var(--bg-card-alt);">
+                <p class="text-lg font-bold" style="font-family:'JetBrains Mono',monospace; color:var(--text-primary);">${r.wordCount}</p>
+                <p class="text-[10px]" style="color:var(--text-45);">so'z</p>
+            </div>
+            <div class="rounded-lg p-3 text-center" style="background-color:var(--bg-card-alt);">
+                <p class="text-lg font-bold" style="font-family:'JetBrains Mono',monospace; color:var(--text-primary);">${r.sentCount}</p>
+                <p class="text-[10px]" style="color:var(--text-45);">gap</p>
+            </div>
+            <div class="rounded-lg p-3 text-center" style="background-color:var(--bg-card-alt);">
+                <p class="text-lg font-bold" style="font-family:'JetBrains Mono',monospace; color:var(--text-primary);">${r.avgSentenceLen}</p>
+                <p class="text-[10px]" style="color:var(--text-45);">o'rt. gap uzunligi</p>
+            </div>
+        </div>
+        ${r.notes.map(n => `
+            <div class="rounded-lg px-3 py-2.5 flex gap-2 items-start" style="background-color:${colorFor[n.type]}14; border:1px solid ${colorFor[n.type]}35;">
+                <span>${iconFor[n.type]}</span>
+                <span class="text-xs" style="color:var(--text-primary);">${n.text}</span>
+            </div>`).join('')}
+    `;
+    state.points += 5;
+    renderBadges();
+    renderTree();
+    showToast("Matn tahlil qilindi! +5 ball", '📝');
+});
+
+/* ============================================================
+   OTA-ONA UCHUN HAFTALIK HISOBOT — send simulation (demo) + real PDF export
+   ============================================================ */
+const kabSendReportBtn = document.getElementById('kab-send-report-btn');
+if (kabSendReportBtn) kabSendReportBtn.addEventListener('click', () => {
+    kabSendReportBtn.disabled = true;
+    const original = kabSendReportBtn.textContent;
+    kabSendReportBtn.textContent = '⏳ Yuborilmoqda...';
+    setTimeout(() => {
+        kabSendReportBtn.textContent = '✅ Yuborildi (demo)';
+        showToast("Haftalik hisobot ota-onaga yuborildi (demo simulyatsiya)", '✉️');
+        setTimeout(() => { kabSendReportBtn.textContent = original; kabSendReportBtn.disabled = false; }, 2500);
+    }, 900);
+});
+
+const kabPdfReportBtn = document.getElementById('kab-pdf-report-btn');
+if (kabPdfReportBtn) kabPdfReportBtn.addEventListener('click', () => {
+    if (!window.jspdf) { showToast("PDF generatori yuklanmadi", '⚠️'); return; }
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF();
+    const studentName = state.name || "O'quvchi";
+    const today = new Date().toLocaleDateString('uz-UZ');
+
+    doc.setFontSize(20);
+    doc.text("Bilim Yo'li — Haftalik hisobot", 15, 20);
+    doc.setFontSize(11);
+    doc.setTextColor(120);
+    doc.text(`O'quvchi: ${studentName}   ·   Sana: ${today}`, 15, 28);
+    doc.setDrawColor(200);
+    doc.line(15, 33, 195, 33);
+
+    const weekAgo = new Date(); weekAgo.setDate(weekAgo.getDate() - 7);
+    const weekHistory = state.quizHistory.filter(h => new Date(h.date) >= weekAgo);
+    const avgPct = weekHistory.length > 0
+        ? Math.round(weekHistory.reduce((s, h) => s + (h.correct / h.total * 100), 0) / weekHistory.length)
+        : null;
+
+    doc.setFontSize(13);
+    doc.setTextColor(30);
+    doc.text('Umumiy ko\'rsatkichlar', 15, 45);
+    doc.setFontSize(11);
+    doc.setTextColor(60);
+    doc.text(`• Shu hafta yechilgan testlar soni: ${weekHistory.length}`, 18, 53);
+    doc.text(`• Haftalik o'rtacha aniqlik: ${avgPct !== null ? avgPct + '%' : "ma'lumot yo'q"}`, 18, 60);
+    doc.text(`• Jami ball: ${state.points}`, 18, 67);
+    doc.text(`• Kunlik olov (streak): ${state.streak} kun`, 18, 74);
+
+    const subjEntries = Object.entries(state.subjectStats).filter(([, s]) => s.total > 0);
+    doc.setFontSize(13);
+    doc.setTextColor(30);
+    doc.text("Fanlar bo'yicha aniqlik", 15, 88);
+    doc.setFontSize(11);
+    doc.setTextColor(60);
+    let y = 96;
+    if (subjEntries.length === 0) {
+        doc.text("Hali test yechilmagan.", 18, y);
+        y += 7;
+    } else {
+        subjEntries.map(([name, s]) => ({ name, pct: Math.round((s.correct / s.total) * 100), total: s.total }))
+            .sort((a, b) => b.pct - a.pct)
+            .forEach(s => {
+                doc.text(`• ${s.name}: ${s.pct}% to'g'ri (${s.total} savol)`, 18, y);
+                y += 7;
+            });
+    }
+
+    y += 6;
+    doc.setFontSize(13);
+    doc.setTextColor(30);
+    doc.text('Tavsiya', 15, y);
+    y += 8;
+    doc.setFontSize(11);
+    doc.setTextColor(60);
+    const recText = subjEntries.length > 0
+        ? `Eng ko'p e'tibor talab qiladigan fan — ${subjEntries.map(([name, s]) => ({ name, pct: Math.round(s.correct / s.total * 100) })).sort((a, b) => a.pct - b.pct)[0].name}. Shu fan bo'yicha qo'shimcha mashqlar tavsiya etiladi.`
+        : "Farzandingiz hali test yechmagan — testlar orqali bilim darajasini kuzatib borishni tavsiya qilamiz.";
+    doc.text(doc.splitTextToSize(recText, 175), 18, y);
+
+    doc.setFontSize(9);
+    doc.setTextColor(150);
+    doc.text("Ushbu hisobot Bilim Yo'li ilovasi tomonidan avtomatik yaratildi.", 15, 285);
+
+    doc.save(`hisobot-${studentName}-${today}.pdf`.replace(/\s+/g, '_'));
+    showToast('Hisobot PDF yuklab olindi', '📄');
+});
+
+/* ============================================================
    INIT
    ============================================================ */
 applyTheme(state.theme);
@@ -2665,3 +3126,248 @@ applyLanguage(state.lang);
 renderBookmarkBadge();
 switchTab('home');
 maybeShowOnboarding();
+
+/* ============================================================
+   SCROLL-REVEAL — fade+rise section headers & cards into view
+   ============================================================ */
+(function setupScrollReveal() {
+    const targets = document.querySelectorAll('.reveal');
+    if (!('IntersectionObserver' in window) || targets.length === 0) {
+        targets.forEach(el => el.classList.add('revealed'));
+        return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry, i) => {
+            if (entry.isIntersecting) {
+                setTimeout(() => entry.target.classList.add('revealed'), (i % 4) * 70);
+                observer.unobserve(entry.target);
+            }
+        });
+    }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+    targets.forEach(el => observer.observe(el));
+    // reveal anything already in view on first paint (e.g. above-the-fold content
+    // right after switching tabs) without waiting for a scroll event
+    setTimeout(() => {
+        targets.forEach(el => {
+            const r = el.getBoundingClientRect();
+            if (r.top < window.innerHeight && r.bottom > 0) el.classList.add('revealed');
+        });
+    }, 50);
+})();
+
+// re-run reveal check whenever a tab switches, since newly-shown panels'
+// .reveal elements may already sit in the viewport
+const _origSwitchTab = switchTab;
+switchTab = function (name) {
+    _origSwitchTab(name);
+    requestAnimationFrame(() => {
+        document.querySelectorAll('.tab-panel:not(.hidden) .reveal:not(.revealed)').forEach(el => {
+            const r = el.getBoundingClientRect();
+            if (r.top < window.innerHeight && r.bottom > 0) el.classList.add('revealed');
+        });
+    });
+};
+
+/* ============================================================
+   DTM'GACHA COUNTDOWN — homepage exam countdown widget
+   ============================================================ */
+function defaultDtmDate() {
+    // default to the next 1-June if no date has been set yet
+    const now = new Date();
+    let year = now.getFullYear();
+    if (now > new Date(year, 5, 1)) year += 1;
+    return `${year}-06-01`;
+}
+state.dtmDate = ls.get('by_dtm_date', defaultDtmDate());
+function renderDtmCountdown() {
+    const display = document.getElementById('dtm-countdown-display');
+    const input = document.getElementById('dtm-date-input');
+    if (!display) return;
+    input.value = state.dtmDate;
+    const target = new Date(state.dtmDate + 'T00:00:00');
+    const now = new Date();
+    const diffMs = target - now;
+    if (diffMs <= 0) {
+        display.innerHTML = `<span style="color:var(--text-primary); font-family:'Fraunces',serif; font-size:18px;">Omad tilaymiz! 🍀</span>`;
+        return;
+    }
+    const days = Math.floor(diffMs / 86400000);
+    const hours = Math.floor((diffMs % 86400000) / 3600000);
+    const blocks = [{ v: days, l: 'kun' }, { v: hours, l: 'soat' }];
+    display.innerHTML = blocks.map(b => `
+        <div>
+            <p class="text-2xl font-bold" style="font-family:'JetBrains Mono',monospace; color:var(--text-primary);">${b.v}</p>
+            <p class="text-[10px]" style="color:var(--text-45);">${b.l}</p>
+        </div>`).join('<span style="color:var(--text-40); font-size:20px; align-self:flex-start; margin-top:2px;">:</span>');
+}
+const dtmSaveBtn = document.getElementById('dtm-date-save-btn');
+if (dtmSaveBtn) dtmSaveBtn.addEventListener('click', () => {
+    const val = document.getElementById('dtm-date-input').value;
+    if (!val) { showToast("Sanani tanlang", '⚠️'); return; }
+    state.dtmDate = val;
+    ls.set('by_dtm_date', val);
+    renderDtmCountdown();
+    showToast('DTM sanasi saqlandi', '⏳');
+});
+renderDtmCountdown();
+setInterval(renderDtmCountdown, 60 * 60 * 1000);
+
+/* ============================================================
+   SERTIFIKAT GENERATORI — subject-completion PDF certificate
+   ============================================================ */
+function subjectCompletionPct(si) {
+    const subj = subjects[si];
+    const total = subj.topics.length;
+    let sum = 0;
+    subj.topics.forEach((_, ti) => { sum += (state.videoProgress[si + ':' + ti] || 0); });
+    return Math.round(sum / total);
+}
+function renderCertificateList() {
+    const wrap = document.getElementById('sertifikat-list');
+    if (!wrap) return;
+    wrap.innerHTML = subjects.map((s, si) => {
+        const pct = subjectCompletionPct(si);
+        const done = pct >= 100;
+        return `
+        <div class="rounded-xl p-4" style="background-color:var(--bg-card-alt); border:1px solid var(--border-subtle);">
+            <p class="text-sm font-semibold mb-2" style="color:var(--text-primary);">${s.name}</p>
+            <div class="progress-track h-2 mb-2"><div class="progress-fill h-2" style="width:${pct}%; background-color:${s.color};"></div></div>
+            <p class="text-xs mb-3" style="color:var(--text-45);">${pct}% tugallangan</p>
+            <button class="cert-dl-btn text-xs font-semibold px-3 py-2 rounded-full w-full" data-si="${si}"
+                ${done ? '' : 'disabled'}
+                style="background-color:${done ? s.color + '22' : 'var(--bg-page)'}; color:${done ? s.color : 'var(--text-40)'}; border:1px solid ${done ? s.color + '55' : 'var(--border-mid)'};">
+                ${done ? '🎓 Sertifikatni yuklab olish' : "Video darslarni tugating"}
+            </button>
+        </div>`;
+    }).join('');
+    wrap.querySelectorAll('.cert-dl-btn:not(:disabled)').forEach(btn => {
+        btn.addEventListener('click', () => downloadCertificate(subjects[Number(btn.dataset.si)]));
+    });
+}
+function downloadCertificate(subject) {
+    if (!window.jspdf) { showToast("PDF generatori yuklanmadi", '⚠️'); return; }
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation: 'landscape' });
+    const W = doc.internal.pageSize.getWidth();
+    const H = doc.internal.pageSize.getHeight();
+    const studentName = state.name || "O'quvchi";
+
+    // background
+    doc.setFillColor(15, 27, 45);
+    doc.rect(0, 0, W, H, 'F');
+    // decorative border
+    doc.setDrawColor(242, 230, 201);
+    doc.setLineWidth(1.2);
+    doc.rect(10, 10, W - 20, H - 20);
+    doc.setDrawColor(193, 90, 46);
+    doc.setLineWidth(0.6);
+    doc.rect(14, 14, W - 28, H - 28);
+    // rainbow strip
+    const stripColors = [[44, 111, 166], [42, 168, 158], [193, 90, 46]];
+    stripColors.forEach((c, i) => { doc.setFillColor(...c); doc.rect(14 + i * ((W - 28) / 3), H - 20, (W - 28) / 3, 4, 'F'); });
+
+    doc.setTextColor(242, 230, 201);
+    doc.setFont('times', 'bold');
+    doc.setFontSize(14);
+    doc.text("BILIM YO'LI", W / 2, 32, { align: 'center' });
+    doc.setFontSize(28);
+    doc.text('SERTIFIKAT', W / 2, 48, { align: 'center' });
+
+    doc.setFont('times', 'normal');
+    doc.setFontSize(12);
+    doc.text('ushbu sertifikat quyidagi shaxsga topshiriladi:', W / 2, 66, { align: 'center' });
+
+    doc.setFont('times', 'bolditalic');
+    doc.setFontSize(26);
+    doc.setTextColor(42, 168, 158);
+    doc.text(studentName, W / 2, 84, { align: 'center' });
+
+    doc.setFont('times', 'normal');
+    doc.setFontSize(13);
+    doc.setTextColor(242, 230, 201);
+    doc.text(`"${subject.name}" fani bo'yicha barcha video darslarni muvaffaqiyatli`, W / 2, 100, { align: 'center' });
+    doc.text("tugatgani uchun mazkur sertifikat bilan taqdirlanadi.", W / 2, 108, { align: 'center' });
+
+    doc.setFontSize(10);
+    doc.setTextColor(180, 180, 180);
+    doc.text(new Date().toLocaleDateString('uz-UZ'), W / 2, 130, { align: 'center' });
+
+    doc.save(`sertifikat-${subject.name}-${studentName}.pdf`.replace(/\s+/g, '_'));
+    showToast('Sertifikat yuklab olindi! 🎓', '🎓');
+    state.points += 25;
+    renderBadges();
+    renderTree();
+}
+
+/* ============================================================
+   YOPIQ GURUH / SINF REYTINGI — local private leaderboard
+   ============================================================ */
+state.guruh = ls.get('by_guruh', { name: '', members: [] }); // members: [{name, points}]
+function renderGroupMembers() {
+    const listEl = document.getElementById('guruh-member-list');
+    if (!listEl) return;
+    document.getElementById('guruh-name-input').value = state.guruh.name || '';
+    if (state.guruh.members.length === 0) {
+        listEl.innerHTML = `<p class="text-sm" style="color:var(--text-45);">Hali a'zo qo'shilmagan.</p>`;
+        return;
+    }
+    listEl.innerHTML = state.guruh.members.map((m, i) => `
+        <div class="flex items-center justify-between px-3 py-2 rounded-lg" style="background-color:var(--bg-card-alt);">
+            <span class="text-sm" style="color:var(--text-primary);">${m.name}</span>
+            <button class="guruh-remove-btn text-xs" data-i="${i}" style="color:var(--text-40);">✕</button>
+        </div>`).join('');
+    listEl.querySelectorAll('.guruh-remove-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            state.guruh.members.splice(Number(btn.dataset.i), 1);
+            ls.set('by_guruh', state.guruh);
+            renderGroupMembers();
+            renderGroupLeaderboard();
+        });
+    });
+}
+function renderGroupLeaderboard() {
+    renderGroupMembers();
+    const titleEl = document.getElementById('guruh-title');
+    const boardEl = document.getElementById('guruh-leaderboard');
+    if (!boardEl) return;
+    titleEl.textContent = state.guruh.name ? `"${state.guruh.name}" reytingi` : 'Guruh reytingi';
+    if (state.guruh.members.length === 0) {
+        boardEl.innerHTML = `<p class="text-sm" style="color:var(--text-45);">Reytingni ko'rish uchun avval a'zolar qo'shing.</p>`;
+        return;
+    }
+    const all = [...state.guruh.members, { name: state.name || 'Siz', points: state.points, isMe: true }];
+    all.sort((a, b) => b.points - a.points);
+    boardEl.innerHTML = all.map((p, i) => `
+        <div class="flex items-center justify-between px-3 py-3 rounded-xl mb-1" style="background-color:${p.isMe ? 'rgba(42,168,158,0.15)' : 'transparent'};">
+            <div class="flex items-center gap-3">
+                <span style="font-family:'JetBrains Mono',monospace; color:var(--text-50); width:20px;">${i + 1}</span>
+                <span style="color:var(--text-primary); font-weight:${p.isMe ? '700' : '500'};">${p.name}${p.isMe ? ' (siz)' : ''}</span>
+            </div>
+            <span style="font-family:'JetBrains Mono',monospace; color:#2AA89E;">${p.points} ball</span>
+        </div>`).join('');
+}
+const guruhAddBtn = document.getElementById('guruh-add-btn');
+if (guruhAddBtn) guruhAddBtn.addEventListener('click', () => {
+    const nameInput = document.getElementById('guruh-member-input');
+    const name = nameInput.value.trim();
+    if (!name) { showToast("Ism kiriting", '⚠️'); return; }
+    state.guruh.members.push({ name, points: 20 + Math.floor(Math.random() * 180) });
+    ls.set('by_guruh', state.guruh);
+    nameInput.value = '';
+    renderGroupMembers();
+    renderGroupLeaderboard();
+    showToast(`${name} guruhga qo'shildi`, '👥');
+});
+const guruhNameInput = document.getElementById('guruh-name-input');
+if (guruhNameInput) guruhNameInput.addEventListener('change', () => {
+    state.guruh.name = guruhNameInput.value.trim();
+    ls.set('by_guruh', state.guruh);
+    renderGroupLeaderboard();
+});
+const guruhShuffleBtn = document.getElementById('guruh-shuffle-btn');
+if (guruhShuffleBtn) guruhShuffleBtn.addEventListener('click', () => {
+    state.guruh.members.forEach(m => { m.points = Math.max(0, m.points + Math.floor(Math.random() * 41) - 20); });
+    ls.set('by_guruh', state.guruh);
+    renderGroupLeaderboard();
+    showToast("Guruh reytingi yangilandi (simulyatsiya)", '↺');
+});

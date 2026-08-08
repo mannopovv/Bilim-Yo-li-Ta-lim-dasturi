@@ -5,12 +5,28 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Bilim Yo'li — Ta'lim dasturi</title>
+  <meta name="description"
+    content="DTM'ga tayyorgarlik: video darslar, testlar, flashcardlar va shaxsiy statistika bitta joyda — Bilim Yo'li ta'lim dasturi.">
+  <!-- Open Graph / social sharing -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Bilim Yo'li — Ta'lim dasturi">
+  <meta property="og:description"
+    content="DTM'ga tayyorgarlik: video darslar, testlar, flashcardlar va shaxsiy statistika bitta joyda, o'zbek tilida.">
+  <meta property="og:image" content="icon-512.png">
+  <meta property="og:locale" content="uz_UZ">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Bilim Yo'li — Ta'lim dasturi">
+  <meta name="twitter:description" content="DTM'ga tayyorgarlik: video darslar, testlar, flashcardlar bitta joyda.">
+  <meta name="twitter:image" content="icon-512.png">
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0F1B2D">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Bilim Yo'li">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="preconnect" href="https://cdn.tailwindcss.com">
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  <link rel="preconnect" href="https://www.youtube.com">
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link
@@ -89,6 +105,19 @@
 
     .anim-in {
       animation: fadeInUp .5s cubic-bezier(.2, .7, .2, 1) both;
+    }
+
+    /* Scroll-reveal: elements start hidden/offset and fade up into place
+       the first time they enter the viewport (see IntersectionObserver in index.js) */
+    .reveal {
+      opacity: 0;
+      transform: translateY(22px);
+      transition: opacity .7s cubic-bezier(.2, .7, .2, 1), transform .7s cubic-bezier(.2, .7, .2, 1);
+    }
+
+    .reveal.revealed {
+      opacity: 1;
+      transform: translateY(0);
     }
 
     @keyframes popIn {
@@ -248,6 +277,75 @@
       transform: translateY(0) scale(.97);
     }
 
+    button[class*="rounded-full"] {
+      letter-spacing: .01em;
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      opacity: .6;
+    }
+
+    button:focus-visible,
+    input:focus-visible,
+    textarea:focus-visible,
+    a:focus-visible {
+      outline: 2px solid #2AA89E;
+      outline-offset: 2px;
+    }
+
+    /* Unified button hierarchy — use alongside existing utility classes for
+       any new buttons; primary = solid brand fill, secondary = outlined,
+       ghost = text-only. Existing inline-styled buttons keep working as-is. */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: .5rem;
+      font-weight: 600;
+      padding: .75rem 1.5rem;
+      border-radius: 999px;
+      transition: all .25s ease;
+      white-space: nowrap;
+    }
+
+    .btn-primary {
+      background-color: #C15A2E;
+      color: #0B1220;
+      box-shadow: 0 10px 24px -8px rgba(193, 90, 46, 0.5);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background-color: #D9702F;
+    }
+
+    .btn-secondary {
+      background-color: #2AA89E;
+      color: #0B1220;
+      box-shadow: 0 10px 24px -8px rgba(42, 168, 158, 0.4);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background-color: #33C0B4;
+    }
+
+    .btn-outline {
+      background-color: transparent;
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
+    }
+
+    .btn-outline:hover:not(:disabled) {
+      border-color: #2AA89E;
+      color: #2AA89E;
+    }
+
+    .btn-ghost {
+      background-color: var(--bg-card-alt);
+      color: var(--text-primary);
+      border: 1px solid var(--border-mid);
+    }
+
     .bk-glass {
       background: linear-gradient(180deg, rgba(242, 230, 201, 0.06), rgba(242, 230, 201, 0.02));
       backdrop-filter: blur(10px);
@@ -303,6 +401,36 @@
     .bk-grow {
       transform-origin: bottom;
       animation: growUp .6s cubic-bezier(.2, .8, .2, 1) both;
+    }
+
+    @keyframes dialFloat {
+
+      0%,
+      100% {
+        transform: translateY(0);
+      }
+
+      50% {
+        transform: translateY(-10px);
+      }
+    }
+
+    .bk-float {
+      animation: dialFloat 6s ease-in-out infinite;
+    }
+
+    @keyframes dialGlowPulse {
+
+      0%,
+      100% {
+        opacity: .7;
+        transform: scale(1);
+      }
+
+      50% {
+        opacity: 1;
+        transform: scale(1.08);
+      }
     }
 
     ::selection {
@@ -529,7 +657,8 @@
           <div class="mt-8 flex flex-wrap gap-4">
             <button id="cta-register"
               class="tab-btn transition-all duration-300 hover:-translate-y-0.5 font-semibold px-7 py-3.5 rounded-full"
-              data-tab="kirish" style="background-color:#C15A2E; color:#0B1220;"
+              data-tab="kirish"
+              style="background-color:#C15A2E; color:#0B1220; box-shadow:0 10px 30px -8px rgba(193,90,46,0.55);"
               onmouseover="this.style.backgroundColor='#D9702F'" onmouseout="this.style.backgroundColor='#C15A2E'"
               id="i18n-cta-register">Ro'yxatdan o'tish</button>
             <button class="tab-btn transition-colors duration-300 font-medium px-7 py-3.5 rounded-full" data-tab="test"
@@ -556,16 +685,34 @@
           </div>
         </div>
 
-        <div class="flex justify-center">
-          <svg id="dial" width="360" height="360" viewBox="0 0 400 400">
-            <circle cx="200" cy="200" r="188" fill="none" stroke="var(--border-subtle)" stroke-width="1" />
-            <g id="dial-segments"></g>
-            <circle cx="200" cy="200" r="86" fill="var(--bg-card)" stroke="#2AA89E" stroke-width="1.5" />
-            <text id="dial-label" x="200" y="195" text-anchor="middle" fill="var(--text-primary)"
-              font-family="Fraunces, serif" font-size="20" font-weight="600">Matematika</text>
-            <text id="dial-sub" x="200" y="218" text-anchor="middle" fill="var(--text-primary)" opacity="0.55"
-              font-family="JetBrains Mono, monospace" font-size="11">240 dars</text>
-          </svg>
+        <div class="flex flex-col items-center gap-5 relative">
+          <!-- DTM'GACHA COUNTDOWN -->
+          <div id="dtm-countdown-card" class="reveal w-full max-w-[280px] rounded-2xl p-4 text-center bk-card-hover"
+            style="background:linear-gradient(135deg, rgba(193,90,46,0.16), rgba(42,168,158,0.12)); border:1px solid rgba(193,90,46,0.3);">
+            <p class="text-[11px] tracking-[0.2em] uppercase mb-2"
+              style="font-family:'JetBrains Mono',monospace; color:#C15A2E;">⏳ DTM'gacha</p>
+            <div id="dtm-countdown-display" class="flex items-center justify-center gap-3 mb-2"></div>
+            <div class="flex items-center justify-center gap-2">
+              <input id="dtm-date-input" type="date" class="text-xs px-2 py-1.5 rounded-lg outline-none"
+                style="background-color:var(--bg-page); border:1px solid var(--border-mid); color:var(--text-primary);">
+              <button id="dtm-date-save-btn" class="text-xs font-semibold px-3 py-1.5 rounded-full"
+                style="background-color:#C15A2E; color:#0B1220;">Saqlash</button>
+            </div>
+          </div>
+          <div class="relative">
+            <div aria-hidden="true" class="absolute rounded-full"
+              style="width:340px; height:340px; top:10px; left:10px; background:radial-gradient(circle, rgba(42,168,158,0.28), rgba(44,111,166,0.14) 45%, transparent 70%); filter:blur(30px); animation:dialGlowPulse 6s ease-in-out infinite;">
+            </div>
+            <svg id="dial" width="360" height="360" viewBox="0 0 400 400" class="relative bk-float">
+              <circle cx="200" cy="200" r="188" fill="none" stroke="var(--border-subtle)" stroke-width="1" />
+              <g id="dial-segments"></g>
+              <circle cx="200" cy="200" r="86" fill="var(--bg-card)" stroke="#2AA89E" stroke-width="1.5" />
+              <text id="dial-label" x="200" y="195" text-anchor="middle" fill="var(--text-primary)"
+                font-family="Fraunces, serif" font-size="20" font-weight="600">Matematika</text>
+              <text id="dial-sub" x="200" y="218" text-anchor="middle" fill="var(--text-primary)" opacity="0.55"
+                font-family="JetBrains Mono, monospace" font-size="11">240 dars</text>
+            </svg>
+          </div>
         </div>
       </div>
 
@@ -588,8 +735,23 @@
           style="background-color:#2AA89E; color:#0B1220;">Bugungi mavzuni belgilash</button>
       </div>
 
+      <!-- HAFTALIK "KUN QAHRAMONI" -->
+      <div id="week-hero-card" class="mb-10 rounded-2xl p-6 md:p-7 flex items-center gap-5"
+        style="background:linear-gradient(120deg, rgba(44,111,166,0.16), rgba(42,168,158,0.12)); border:1px solid rgba(42,168,158,0.25);">
+        <div class="text-4xl">🏅</div>
+        <div class="flex-1">
+          <p class="text-xs tracking-[0.2em] uppercase mb-1"
+            style="font-family:'JetBrains Mono',monospace; color:#2AA89E;">
+            Haftaning qahramoni</p>
+          <p class="text-lg font-semibold" style="font-family:'Fraunces',serif; color:var(--text-primary);">
+            <span id="week-hero-name">—</span>
+          </p>
+          <p class="text-sm mt-0.5" style="color:var(--text-55);" id="week-hero-sub"></p>
+        </div>
+      </div>
+
       <div class="py-16" id="imkoniyatlar">
-        <div class="mb-14 max-w-xl">
+        <div class="mb-14 max-w-xl reveal">
           <p class="text-xs tracking-[0.25em] uppercase mb-3"
             style="font-family:'JetBrains Mono',monospace; color:#2AA89E;" id="i18n-why-eyebrow">Nima uchun Bilim Yo'li
           </p>
@@ -632,7 +794,7 @@
       </div>
 
       <div class="pb-20" id="chatbot-block">
-        <div class="mb-8 max-w-xl">
+        <div class="mb-8 max-w-xl reveal">
           <p class="text-xs tracking-[0.25em] uppercase mb-3"
             style="font-family:'JetBrains Mono',monospace; color:#2AA89E;" id="i18n-help-eyebrow">Yordam kerakmi?</p>
           <h2 class="text-3xl font-semibold" style="font-family:'Fraunces',serif; color:var(--text-primary);"
@@ -675,7 +837,7 @@
 
     <!-- ============ TAB: FANLAR ============ -->
     <section id="tab-fanlar" class="tab-panel hidden py-16">
-      <div class="mb-10 max-w-xl">
+      <div class="mb-10 max-w-xl reveal">
         <p class="text-xs tracking-[0.25em] uppercase mb-3"
           style="font-family:'JetBrains Mono',monospace; color:#2AA89E;">Fan bo'yicha</p>
         <h2 class="text-4xl font-semibold" style="font-family:'Fraunces',serif; color:var(--text-primary);"
@@ -801,7 +963,7 @@
 
     <!-- ============ TAB: FLASHCARD ============ -->
     <section id="tab-flashcard" class="tab-panel hidden py-16">
-      <div class="mb-10 max-w-xl">
+      <div class="mb-10 max-w-xl reveal">
         <p class="text-xs tracking-[0.25em] uppercase mb-3"
           style="font-family:'JetBrains Mono',monospace; color:#2AA89E;" id="i18n-flash-eyebrow">Tez takrorlash</p>
         <h2 class="text-4xl font-semibold" style="font-family:'Fraunces',serif; color:var(--text-primary);"
@@ -816,6 +978,11 @@
           <span>📦 Bilim darajasi:</span>
           <span id="fc-box-indicator" class="px-2.5 py-1 rounded-full font-semibold"
             style="background-color:rgba(42,168,158,0.15); color:#2AA89E;">Yangi</span>
+        </div>
+        <div class="w-full max-w-md">
+          <p class="text-[11px] text-center mb-2" style="color:var(--text-40); font-family:'JetBrains Mono',monospace;">
+            LEITNER QUTILARI — kartalar bilim darajasiga qarab quti bo'ylab siljiydi</p>
+          <div id="fc-leitner-boxes" class="grid grid-cols-4 gap-2"></div>
         </div>
         <div id="flashcard"
           class="rounded-2xl flex items-center justify-center text-center p-8 cursor-pointer select-none"
@@ -854,7 +1021,7 @@
     <section id="tab-reyting" class="tab-panel hidden py-16">
       <div class="grid md:grid-cols-2 gap-10">
         <div>
-          <div class="mb-8 max-w-xl">
+          <div class="mb-8 max-w-xl reveal">
             <p class="text-xs tracking-[0.25em] uppercase mb-3"
               style="font-family:'JetBrains Mono',monospace; color:#2AA89E;" id="i18n-leaderboard-eyebrow">Haftalik
               natija</p>
@@ -866,7 +1033,7 @@
             style="background-color:var(--bg-card); border:1px solid var(--border-subtle);"></div>
         </div>
         <div>
-          <div class="mb-8 max-w-xl">
+          <div class="mb-8 max-w-xl reveal">
             <p class="text-xs tracking-[0.25em] uppercase mb-3"
               style="font-family:'JetBrains Mono',monospace; color:#2AA89E;" id="i18n-badges-eyebrow">Yutuqlar</p>
             <h2 class="text-3xl font-semibold" style="font-family:'Fraunces',serif; color:var(--text-primary);"
@@ -879,7 +1046,7 @@
 
     <!-- ============ TAB: KABINET ============ -->
     <section id="tab-kabinet" class="tab-panel hidden py-16">
-      <div class="mb-8 max-w-xl">
+      <div class="mb-8 max-w-xl reveal">
         <p class="text-xs tracking-[0.25em] uppercase mb-3"
           style="font-family:'JetBrains Mono',monospace; color:#2AA89E;" id="i18n-kabinet-eyebrow">Kuzatuv panellari</p>
         <h2 class="text-4xl font-semibold" style="font-family:'Fraunces',serif; color:var(--text-primary);"
@@ -920,6 +1087,18 @@
         <h4 class="text-sm font-semibold mb-3" style="color:var(--text-primary);">📈 Fanlar bo'yicha kuchli/zaif
           tomonlar</h4>
         <div id="kab-subject-bars" class="flex flex-col gap-2"></div>
+        <div class="mt-6 pt-5 flex items-center justify-between flex-wrap gap-3"
+          style="border-top:1px solid var(--border-subtle);">
+          <p class="text-xs" style="color:var(--text-45);">📧 Haftalik hisobotni ota-onaga yuborish (demo simulyatsiya —
+            haqiqiy email/SMS xizmati ulanmagan)</p>
+          <div class="flex gap-2">
+            <button id="kab-pdf-report-btn" class="text-sm font-semibold px-4 py-2.5 rounded-full whitespace-nowrap"
+              style="background-color:var(--bg-card-alt); color:var(--text-primary); border:1px solid var(--border-mid);">📄
+              PDF yuklab olish</button>
+            <button id="kab-send-report-btn" class="text-sm font-semibold px-4 py-2.5 rounded-full whitespace-nowrap"
+              style="background-color:#2C6FA6; color:#F2E6C9;">✉️ Hisobotni yuborish</button>
+          </div>
+        </div>
       </div>
 
       <div id="kab-teacher" class="hidden rounded-2xl p-8"
@@ -942,7 +1121,7 @@
 
     <!-- ============ TAB: KO'PROQ (additional features) ============ -->
     <section id="tab-koproq" class="tab-panel hidden py-16">
-      <div class="mb-8 max-w-xl">
+      <div class="mb-8 max-w-xl reveal">
         <p class="text-xs tracking-[0.25em] uppercase mb-3"
           style="font-family:'JetBrains Mono',monospace; color:#2AA89E;">Qo'shimcha imkoniyatlar</p>
         <h2 class="text-4xl font-semibold" style="font-family:'Fraunces',serif; color:var(--text-primary);">Ko'proq
@@ -985,6 +1164,12 @@
           Maqsad</button>
         <button class="more-pill text-sm font-medium px-4 py-2.5 rounded-full" data-more="forum">💭
           Forum</button>
+        <button class="more-pill text-sm font-medium px-4 py-2.5 rounded-full" data-more="insho">📝
+          Insho tekshiruvi</button>
+        <button class="more-pill text-sm font-medium px-4 py-2.5 rounded-full" data-more="sertifikat">🎓
+          Sertifikat</button>
+        <button class="more-pill text-sm font-medium px-4 py-2.5 rounded-full" data-more="guruh">👥
+          Guruh reytingi</button>
       </div>
 
       <!-- KUNLIK MISSIYA -->
@@ -1005,7 +1190,7 @@
 
       <!-- BALL DO'KONI -->
       <div id="more-panel-dokon" class="more-panel">
-        <div class="rounded-2xl p-6 md:p-8 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl"
+        <div class="rounded-2xl p-6 md:p-8 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl reveal"
           style="background-color:var(--bg-card); border:1px solid var(--border-subtle);">
           <div class="flex items-center justify-between mb-5 flex-wrap gap-3">
             <h3 class="text-xl font-semibold" style="font-family:'Fraunces',serif; color:var(--text-primary);">🛍️
@@ -1021,7 +1206,7 @@
       <!-- O'Z TESTIM (self-quiz creation) -->
       <div id="more-panel-ozquiz" class="more-panel">
         <div class="grid lg:grid-cols-2 gap-8">
-          <div class="rounded-2xl p-6 md:p-8 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl"
+          <div class="rounded-2xl p-6 md:p-8 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl reveal"
             style="background-color:var(--bg-card); border:1px solid var(--border-subtle);">
             <h3 class="text-xl font-semibold mb-1" style="font-family:'Fraunces',serif; color:var(--text-primary);">
               Yangi
@@ -1040,7 +1225,7 @@
             <button id="oz-add-btn" class="w-full font-semibold py-3 rounded-full"
               style="background-color:#2AA89E; color:#0B1220;">+ Flashcard sifatida saqlash</button>
           </div>
-          <div class="rounded-2xl p-6 md:p-8 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl"
+          <div class="rounded-2xl p-6 md:p-8 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl reveal"
             style="background-color:var(--bg-card); border:1px solid var(--border-subtle);">
             <h3 class="text-xl font-semibold mb-4" style="font-family:'Fraunces',serif; color:var(--text-primary);">
               Mening flashcardlarim</h3>
@@ -1052,7 +1237,7 @@
       <!-- SINF / GURUH REJIMI -->
       <div id="more-panel-sinf" class="more-panel">
         <div class="grid lg:grid-cols-2 gap-8">
-          <div class="rounded-2xl p-6 md:p-8 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl"
+          <div class="rounded-2xl p-6 md:p-8 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl reveal"
             style="background-color:var(--bg-card); border:1px solid var(--border-subtle);">
             <h3 class="text-xl font-semibold mb-1" style="font-family:'Fraunces',serif; color:var(--text-primary);">
               Yangi
@@ -1066,7 +1251,7 @@
               style="background-color:#2C6FA6; color:#F2E6C9;">+ Sinf qo'shish</button>
             <div id="sinf-list" class="flex flex-col gap-4"></div>
           </div>
-          <div class="rounded-2xl p-6 md:p-8 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl"
+          <div class="rounded-2xl p-6 md:p-8 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl reveal"
             style="background-color:var(--bg-card); border:1px solid var(--border-subtle);">
             <h3 class="text-xl font-semibold mb-4" style="font-family:'Fraunces',serif; color:var(--text-primary);">
               Tanlangan sinf tafsiloti</h3>
@@ -1080,7 +1265,7 @@
       <!-- MUSOBAQA + KALENDAR -->
       <div id="more-panel-musobaqa" class="more-panel">
         <div class="grid lg:grid-cols-2 gap-8">
-          <div class="rounded-2xl p-6 md:p-8 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl"
+          <div class="rounded-2xl p-6 md:p-8 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl reveal"
             style="background-color:var(--bg-card); border:1px solid var(--border-subtle);">
             <div class="flex items-center justify-between mb-5 flex-wrap gap-3">
               <h3 class="text-xl font-semibold" style="font-family:'Fraunces',serif; color:var(--text-primary);">
@@ -1094,7 +1279,7 @@
             </div>
             <div id="comp-leaderboard" class="flex flex-col gap-2"></div>
           </div>
-          <div class="rounded-2xl p-6 md:p-8 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl"
+          <div class="rounded-2xl p-6 md:p-8 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl reveal"
             style="background-color:var(--bg-card); border:1px solid var(--border-subtle);">
             <div class="flex items-center justify-between mb-5">
               <h3 class="text-xl font-semibold" style="font-family:'Fraunces',serif; color:var(--text-primary);">📅
@@ -1167,7 +1352,7 @@
       <!-- ILOVA / PWA / BILDIRISHNOMA -->
       <div id="more-panel-ilova" class="more-panel">
         <div class="grid sm:grid-cols-2 gap-8 max-w-3xl">
-          <div class="rounded-2xl p-6 md:p-8 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl"
+          <div class="rounded-2xl p-6 md:p-8 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl reveal"
             style="background-color:var(--bg-card); border:1px solid var(--border-subtle);">
             <h3 class="text-xl font-semibold mb-2" style="font-family:'Fraunces',serif; color:var(--text-primary);">📱
               Ilova sifatida o'rnatish</h3>
@@ -1179,22 +1364,24 @@
             <p class="text-xs mt-3" style="color:var(--text-45);">Chrome/Edge brauzerida manzil satridagi "O'rnatish"
               belgisidan ham foydalanishingiz mumkin.</p>
           </div>
-          <div class="rounded-2xl p-6 md:p-8 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl"
+          <div class="rounded-2xl p-6 md:p-8 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl reveal"
             style="background-color:var(--bg-card); border:1px solid var(--border-subtle);">
             <h3 class="text-xl font-semibold mb-2" style="font-family:'Fraunces',serif; color:var(--text-primary);">🔔
               Kunlik eslatma</h3>
-            <p class="text-sm mb-5" style="color:var(--text-55);">Brauzer bildirishnomasini yoqing — "bugun hali mavzu
-              belgilamadingiz" kabi eslatmalar oling.</p>
+            <p class="text-sm mb-5" style="color:var(--text-55);">Brauzer bildirishnomasini yoqing — kechqurun hali
+              mavzu belgilamagan bo'lsangiz, shu qurilmada eslatma keladi.</p>
             <button id="notif-enable-btn" class="w-full font-semibold py-3 rounded-full"
               style="background-color:#C15A2E; color:#0B1220;">Bildirishnomani yoqish</button>
             <p id="notif-status" class="text-xs mt-3" style="color:var(--text-45);"></p>
+            <p class="text-[11px] mt-2" style="color:var(--text-40);">⚠️ Lokal brauzer eslatmasi — ilova shu
+              qurilmada ochiq/o'rnatilgan bo'lishi kerak, alohida push-server ulanmagan.</p>
           </div>
         </div>
       </div>
 
       <!-- HISOBOT / PDF -->
       <div id="more-panel-hisobot" class="more-panel">
-        <div class="rounded-2xl p-6 md:p-8 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl"
+        <div class="rounded-2xl p-6 md:p-8 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl reveal"
           style="background-color:var(--bg-card); border:1px solid var(--border-subtle);">
           <div class="flex items-center justify-between mb-5 flex-wrap gap-3">
             <h3 class="text-xl font-semibold" style="font-family:'Fraunces',serif; color:var(--text-primary);">📊
@@ -1532,6 +1719,87 @@
           </div>
         </div>
       </div>
+
+      <!-- INSHO / MATN TEKSHIRUVI -->
+      <div id="more-panel-insho" class="more-panel">
+        <div class="grid lg:grid-cols-[1.2fr_1fr] gap-8">
+          <div class="rounded-2xl p-6 md:p-8 bk-card-hover"
+            style="background-color:var(--bg-card); border:1px solid var(--border-subtle);">
+            <h3 class="text-xl font-semibold mb-1" style="font-family:'Fraunces',serif; color:var(--text-primary);">
+              📝 Insho / matn yozish mashqi</h3>
+            <p class="text-sm mb-5" style="color:var(--text-55);">Matningizni shu yerga yozing — oddiy qoidalar
+              asosidagi tekshiruvchi uslub va tuzilish bo'yicha maslahat beradi.</p>
+            <textarea id="insho-text-input" rows="10" placeholder="Insho matnini shu yerga yozing..."
+              class="w-full mb-4 px-4 py-3 rounded-xl text-sm outline-none resize-none"
+              style="background-color:var(--bg-card-alt); border:1px solid var(--border-mid); color:var(--text-primary); line-height:1.6;"></textarea>
+            <button id="insho-check-btn" class="w-full font-semibold py-3 rounded-full"
+              style="background-color:#2AA89E; color:#0B1220;">🔍 Matnni tekshirish</button>
+            <p class="text-xs mt-3" style="color:var(--text-40);">⚠️ Bu — oddiy qoidalarga asoslangan tekshiruv
+              (so'z/gap uzunligi, takrorlar, imlo belgilari), haqiqiy AI grammatika tekshiruvi emas.</p>
+          </div>
+          <div class="rounded-2xl p-6 md:p-8 bk-card-hover"
+            style="background-color:var(--bg-card); border:1px solid var(--border-subtle);">
+            <h3 class="text-xl font-semibold mb-4" style="font-family:'Fraunces',serif; color:var(--text-primary);">
+              📊 Natija</h3>
+            <div id="insho-result" class="flex flex-col gap-4">
+              <p class="text-sm" style="color:var(--text-45);">Matnni tekshirgach, tahlil shu yerda ko'rinadi.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SERTIFIKAT GENERATORI -->
+      <div id="more-panel-sertifikat" class="more-panel">
+        <div class="rounded-2xl p-6 md:p-8 bk-card-hover"
+          style="background-color:var(--bg-card); border:1px solid var(--border-subtle);">
+          <h3 class="text-xl font-semibold mb-1" style="font-family:'Fraunces',serif; color:var(--text-primary);">🎓
+            Fan sertifikati</h3>
+          <p class="text-sm mb-6" style="color:var(--text-55);">Bir fanning barcha video darslarini tomosha
+            qilsangiz, o'sha fan bo'yicha shaxsiylashtirilgan PDF sertifikat yuklab olasiz.</p>
+          <div id="sertifikat-list" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </div>
+      </div>
+
+      <!-- YOPIQ GURUH / SINF REYTINGI -->
+      <div id="more-panel-guruh" class="more-panel">
+        <div class="grid lg:grid-cols-[1fr_1.2fr] gap-8">
+          <div class="rounded-2xl p-6 md:p-8 bk-card-hover"
+            style="background-color:var(--bg-card); border:1px solid var(--border-subtle);">
+            <h3 class="text-xl font-semibold mb-1" style="font-family:'Fraunces',serif; color:var(--text-primary);">
+              👥 Guruhingiz</h3>
+            <p class="text-sm mb-5" style="color:var(--text-55);">Do'stlaringiz yoki sinfdoshlaringiz ismini
+              qo'shib, faqat o'zingizga tegishli yopiq reyting yarating.</p>
+            <label class="text-xs block mb-1" style="color:var(--text-60);">Guruh nomi</label>
+            <input id="guruh-name-input" type="text" placeholder="Masalan: 8-A sinf"
+              class="w-full mb-4 px-4 py-2.5 rounded-lg text-sm outline-none"
+              style="background-color:var(--bg-card-alt); border:1px solid var(--border-mid); color:var(--text-primary);">
+            <label class="text-xs block mb-1" style="color:var(--text-60);">A'zo qo'shish</label>
+            <div class="flex gap-2 mb-4">
+              <input id="guruh-member-input" type="text" placeholder="Ism"
+                class="flex-1 px-4 py-2.5 rounded-lg text-sm outline-none"
+                style="background-color:var(--bg-card-alt); border:1px solid var(--border-mid); color:var(--text-primary);">
+              <button id="guruh-add-btn" class="font-semibold px-4 py-2.5 rounded-full whitespace-nowrap"
+                style="background-color:#2AA89E; color:#0B1220;">+ Qo'shish</button>
+            </div>
+            <div id="guruh-member-list" class="flex flex-col gap-2"></div>
+            <p class="text-[11px] mt-4" style="color:var(--text-40);">⚠️ Guruh a'zolari shu qurilmada lokal
+              saqlanadi — haqiqiy real-vaqt sinxronizatsiya uchun backend kerak. A'zolarning ballari namoyish
+              maqsadida tasodifiy simulyatsiya qilinadi.</p>
+          </div>
+          <div class="rounded-2xl p-6 md:p-8 bk-card-hover"
+            style="background-color:var(--bg-card); border:1px solid var(--border-subtle);">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="text-xl font-semibold" style="font-family:'Fraunces',serif; color:var(--text-primary);">🏆
+                <span id="guruh-title">Guruh reytingi</span>
+              </h3>
+              <button id="guruh-shuffle-btn" class="text-xs font-semibold px-3 py-1.5 rounded-full"
+                style="background-color:var(--bg-card-alt); color:var(--text-primary); border:1px solid var(--border-mid);">↺
+                Yangilash</button>
+            </div>
+            <div id="guruh-leaderboard" class="flex flex-col gap-1"></div>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- ============ TAB: KIRISH ============ -->
@@ -1604,6 +1872,28 @@
   <div id="toast-container" class="fixed bottom-5 right-5 z-[100] flex flex-col gap-2 items-end" aria-live="polite"
     role="status" style="max-width:320px;"></div>
 
+  <!-- VIDEO PLEER MODAL (real YouTube IFrame API embed) -->
+  <div id="video-modal-overlay" class="hidden fixed inset-0 z-[220] flex items-center justify-center p-4 md:p-8"
+    style="background-color:rgba(11,18,32,0.85); backdrop-filter:blur(4px);">
+    <div class="anim-pop w-full max-w-2xl rounded-3xl p-5 md:p-6"
+      style="background-color:var(--bg-card); border:1px solid var(--border-mid); box-shadow:var(--shadow-soft);">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <p id="video-modal-subject" class="text-xs" style="color:#2AA89E; font-family:'JetBrains Mono',monospace;">
+          </p>
+          <h3 id="video-modal-title" class="text-lg font-semibold"
+            style="font-family:'Fraunces',serif; color:var(--text-primary);"></h3>
+        </div>
+        <button id="video-modal-close" class="text-xl" style="color:var(--text-50);">✕</button>
+      </div>
+      <div class="rounded-xl overflow-hidden mb-3" style="aspect-ratio:16/9; background:#000;">
+        <div id="video-player-el" class="w-full h-full"></div>
+      </div>
+      <p class="text-xs" style="color:var(--text-40);">📌 Namunaviy ochiq video (Khan Academy) — real kontent bilan
+        almashtirilishi mumkin. Video tugagach progress avtomatik yangilanadi.</p>
+    </div>
+  </div>
+
   <!-- ONBOARDING MODAL -->
   <div id="onboarding-overlay" class="hidden fixed inset-0 z-[200] flex items-center justify-center p-6"
     style="background-color:rgba(11,18,32,0.75); backdrop-filter:blur(4px);">
@@ -1619,7 +1909,11 @@
     </div>
   </div>
 
+  <!-- CONFETTI CANVAS (badge unlock celebration) -->
+  <canvas id="confetti-canvas" class="hidden fixed inset-0 pointer-events-none z-[300]"></canvas>
+
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://www.youtube.com/iframe_api"></script>
   <script src="index.js"></script>
 </body>
 
