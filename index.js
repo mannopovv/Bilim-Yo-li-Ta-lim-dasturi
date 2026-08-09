@@ -1828,6 +1828,8 @@ function showMorePanel(name) {
     if (name === 'insho') { /* static panel, no pre-render needed */ }
     if (name === 'sertifikat') renderCertificateList();
     if (name === 'guruh') renderGroupLeaderboard();
+    if (name === 'talaffuz') renderTalaffuz();
+    if (name === 'oquvtest') renderOquvTest();
 }
 document.querySelectorAll('.more-pill').forEach(b => {
     b.addEventListener('click', () => showMorePanel(b.dataset.more));
@@ -3371,3 +3373,233 @@ if (guruhShuffleBtn) guruhShuffleBtn.addEventListener('click', () => {
     renderGroupLeaderboard();
     showToast("Guruh reytingi yangilandi (simulyatsiya)", '↺');
 });
+
+/* ============================================================
+   TALAFFUZ MASHQI — Web Speech API (browser-native, no backend)
+   ============================================================ */
+const talaffuzWords = flashcards.map(f => f.front);
+state.talaffuzIdx = 0;
+let talaffuzRecognition = null;
+function renderTalaffuz() {
+    const wordEl = document.getElementById('talaffuz-word');
+    const warnEl = document.getElementById('talaffuz-support-warning');
+    if (!wordEl) return;
+    wordEl.textContent = talaffuzWords[state.talaffuzIdx % talaffuzWords.length];
+    document.getElementById('talaffuz-heard').textContent = "Mikrofon tugmasini bosib, so'zni ayting...";
+    document.getElementById('talaffuz-result').textContent = '';
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    warnEl.classList.toggle('hidden', !!Recognition);
+    document.getElementById('talaffuz-mic-btn').disabled = !Recognition;
+}
+function normalizeForCompare(s) {
+    return s.toLowerCase().replace(/[.,!?;:()"']/g, '').trim();
+}
+document.getElementById('talaffuz-next-btn').addEventListener('click', () => {
+    state.talaffuzIdx = (state.talaffuzIdx + 1) % talaffuzWords.length;
+    renderTalaffuz();
+});
+document.getElementById('talaffuz-mic-btn').addEventListener('click', () => {
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) { showToast("Brauzeringiz bu funksiyani qo'llab-quvvatlamaydi", '⚠️'); return; }
+    const heardEl = document.getElementById('talaffuz-heard');
+    const resultEl = document.getElementById('talaffuz-result');
+    const micBtn = document.getElementById('talaffuz-mic-btn');
+    talaffuzRecognition = new Recognition();
+    talaffuzRecognition.lang = 'uz-UZ';
+    talaffuzRecognition.interimResults = false;
+    talaffuzRecognition.maxAlternatives = 3;
+    micBtn.textContent = '🔴';
+    heardEl.textContent = 'Tinglanmoqda...';
+    resultEl.textContent = '';
+    talaffuzRecognition.onresult = (e) => {
+        const transcripts = Array.from(e.results[0]).map(r => r.transcript);
+        heardEl.textContent = `Eshitilgan: "${transcripts[0]}"`;
+        const target = normalizeForCompare(talaffuzWords[state.talaffuzIdx % talaffuzWords.length]);
+        const match = transcripts.some(t => normalizeForCompare(t).includes(target) || target.includes(normalizeForCompare(t)));
+        if (match) {
+            resultEl.textContent = "✅ To'g'ri talaffuz qildingiz!";
+            resultEl.style.color = '#2AA89E';
+            state.points += 3;
+            renderBadges();
+            renderTree();
+        } else {
+            resultEl.textContent = "❌ Mos kelmadi — yana urinib ko'ring.";
+            resultEl.style.color = '#C15A2E';
+        }
+    };
+    talaffuzRecognition.onerror = () => {
+        heardEl.textContent = "Ovozni aniqlab bo'lmadi — mikrofonga ruxsat berilganini tekshiring.";
+    };
+    talaffuzRecognition.onend = () => { micBtn.textContent = '🎤'; };
+    try { talaffuzRecognition.start(); } catch (e) { /* already running */ }
+});
+
+/* ============================================================
+   O'QITUVCHI UCHUN TEST YARATISH VOSITASI
+   ============================================================ */
+state.customQuiz = ls.get('by_custom_quiz', []); // [{q, options:[4], correct}]
+function renderOquvTestOptionsInputs() {
+    const wrap = document.getElementById('oquvtest-options-wrap');
+    const select = document.getElementById('oquvtest-correct-select');
+    wrap.innerHTML = [0, 1, 2, 3].map(i => `
+        <input type="text" class="oquvtest-opt-input w-full px-4 py-2.5 rounded-lg text-sm outline-none" data-i="${i}"
+            placeholder="${i + 1}-variant" style="background-color:var(--bg-card-alt); border:1px solid var(--border-mid); color:var(--text-primary);">
+    `).join('');
+    select.innerHTML = [0, 1, 2, 3].map(i => `<option value="${i}">${i + 1}-variant</option>`).join('');
+}
+function renderOquvTest() {
+    renderOquvTestOptionsInputs();
+    const listEl = document.getElementById('oquvtest-list');
+    const countEl = document.getElementById('oquvtest-count');
+    countEl.textContent = state.customQuiz.length;
+    if (state.customQuiz.length === 0) {
+        listEl.innerHTML = `<p class="text-sm" style="color:var(--text-45);">Hali savol qo'shilmagan.</p>`;
+        return;
+    }
+    listEl.innerHTML = state.customQuiz.map((q, i) => `
+        <div class="rounded-lg px-3 py-2.5 flex items-start justify-between gap-2" style="background-color:var(--bg-card-alt);">
+            <div>
+                <p class="text-sm font-medium" style="color:var(--text-primary);">${i + 1}. ${q.q}</p>
+                <p class="text-xs mt-0.5" style="color:#2AA89E;">✓ ${q.options[q.correct]}</p>
+            </div>
+            <button class="oquvtest-del-btn text-xs" data-i="${i}" style="color:var(--text-40);">✕</button>
+        </div>`).join('');
+    listEl.querySelectorAll('.oquvtest-del-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            state.customQuiz.splice(Number(btn.dataset.i), 1);
+            ls.set('by_custom_quiz', state.customQuiz);
+            renderOquvTest();
+        });
+    });
+}
+document.getElementById('oquvtest-add-btn').addEventListener('click', () => {
+    const q = document.getElementById('oquvtest-q-input').value.trim();
+    const options = Array.from(document.querySelectorAll('.oquvtest-opt-input')).map(i => i.value.trim());
+    const correct = Number(document.getElementById('oquvtest-correct-select').value);
+    if (!q || options.some(o => !o)) { showToast("Savol va barcha 4 variantni to'ldiring", '⚠️'); return; }
+    state.customQuiz.push({ q, options, correct });
+    ls.set('by_custom_quiz', state.customQuiz);
+    document.getElementById('oquvtest-q-input').value = '';
+    renderOquvTestOptionsInputs();
+    renderOquvTest();
+    showToast("Savol qo'shildi!", '✅');
+});
+document.getElementById('oquvtest-export-btn').addEventListener('click', () => {
+    if (state.customQuiz.length === 0) { showToast("Avval savol qo'shing", '⚠️'); return; }
+    const blob = new Blob([JSON.stringify({ app: "Bilim Yo'li custom quiz", questions: state.customQuiz }, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `test-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+    showToast('Test JSON fayl qilib yuklab olindi', '📤');
+});
+const oquvtestImportInput = document.getElementById('oquvtest-import-input');
+document.getElementById('oquvtest-import-btn').addEventListener('click', () => oquvtestImportInput.click());
+oquvtestImportInput.addEventListener('change', () => {
+    const file = oquvtestImportInput.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+        try {
+            const parsed = JSON.parse(reader.result);
+            if (!Array.isArray(parsed.questions)) throw new Error('invalid');
+            state.customQuiz = state.customQuiz.concat(parsed.questions);
+            ls.set('by_custom_quiz', state.customQuiz);
+            renderOquvTest();
+            showToast(`${parsed.questions.length} ta savol import qilindi`, '📥');
+        } catch (e) {
+            showToast("Fayl noto'g'ri formatda", '⚠️');
+        }
+    };
+    reader.readAsText(file);
+});
+let oquvtestPlayState = null;
+document.getElementById('oquvtest-start-btn').addEventListener('click', () => {
+    if (state.customQuiz.length === 0) { showToast("Avval savol qo'shing yoki import qiling", '⚠️'); return; }
+    oquvtestPlayState = { idx: 0, correct: 0, questions: [...state.customQuiz].sort(() => Math.random() - 0.5) };
+    document.getElementById('oquvtest-result').classList.add('hidden');
+    document.getElementById('oquvtest-play').classList.remove('hidden');
+    renderOquvTestQuestion();
+});
+function renderOquvTestQuestion() {
+    const s = oquvtestPlayState;
+    const q = s.questions[s.idx];
+    document.getElementById('oquvtest-play-progress').textContent = `${s.idx + 1} / ${s.questions.length}-savol`;
+    document.getElementById('oquvtest-play-question').textContent = q.q;
+    const optsEl = document.getElementById('oquvtest-play-options');
+    optsEl.innerHTML = '';
+    q.options.forEach((opt, oi) => {
+        const btn = document.createElement('button');
+        btn.className = 'text-left px-4 py-3 rounded-xl text-sm font-medium';
+        btn.style.backgroundColor = 'var(--bg-card-alt)';
+        btn.style.border = '1px solid var(--border-mid)';
+        btn.style.color = 'var(--text-primary)';
+        btn.textContent = opt;
+        btn.addEventListener('click', () => {
+            if (oi === q.correct) s.correct += 1;
+            s.idx += 1;
+            if (s.idx >= s.questions.length) finishOquvTest(); else renderOquvTestQuestion();
+        });
+        optsEl.appendChild(btn);
+    });
+}
+function finishOquvTest() {
+    const s = oquvtestPlayState;
+    document.getElementById('oquvtest-play').classList.add('hidden');
+    document.getElementById('oquvtest-result').classList.remove('hidden');
+    document.getElementById('oquvtest-result-text').textContent = `Natija: ${s.correct} / ${s.questions.length} to'g'ri javob`;
+    state.points += s.correct * 4;
+    renderBadges();
+    renderTree();
+}
+
+/* ============================================================
+   RIPPLE — global click feedback on rounded-full buttons
+   ============================================================ */
+document.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[class*="rounded-full"], .btn');
+    if (!btn || btn.disabled) return;
+    btn.classList.add('bk-ripple');
+    const rect = btn.getBoundingClientRect();
+    const size = Math.max(rect.width, rect.height);
+    const circle = document.createElement('span');
+    circle.className = 'bk-ripple-circle';
+    circle.style.width = circle.style.height = size + 'px';
+    circle.style.left = (e.clientX - rect.left - size / 2) + 'px';
+    circle.style.top = (e.clientY - rect.top - size / 2) + 'px';
+    btn.appendChild(circle);
+    setTimeout(() => circle.remove(), 650);
+});
+
+/* ============================================================
+   ACCESSIBILITY — keyboard arrow navigation for main nav + ESC to close modals
+   ============================================================ */
+const mainNavEl = document.getElementById('main-nav');
+if (mainNavEl) {
+    mainNavEl.addEventListener('keydown', (e) => {
+        if (!['ArrowRight', 'ArrowLeft'].includes(e.key)) return;
+        const btns = Array.from(mainNavEl.querySelectorAll('.tab-btn'));
+        const curIdx = btns.indexOf(document.activeElement);
+        if (curIdx === -1) return;
+        e.preventDefault();
+        const nextIdx = e.key === 'ArrowRight' ? (curIdx + 1) % btns.length : (curIdx - 1 + btns.length) % btns.length;
+        btns[nextIdx].focus();
+    });
+    mainNavEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('.tab-btn');
+        if (!btn) return;
+        mainNavEl.querySelectorAll('.tab-btn').forEach(b => b.setAttribute('aria-selected', String(b === btn)));
+    });
+}
+document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    ['video-modal-overlay', 'onboarding-overlay'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el && !el.classList.contains('hidden')) el.classList.add('hidden');
+    });
+});
+
+/* local-only backup shortcut on the Bulut panel (reuses the export logic above) */
+const backupExportBtn2 = document.getElementById('backup-export-btn-2');
+if (backupExportBtn2) backupExportBtn2.addEventListener('click', () => document.getElementById('backup-export-btn').click());   
